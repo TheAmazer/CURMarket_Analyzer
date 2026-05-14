@@ -1,0 +1,159 @@
+:root {
+  --bg-dark: #131722; /* TradingView background */
+  --panel-bg: #1e222d; /* TradingView secondary background */
+  --text-main: #d1d4dc;
+  --text-muted: #787b86;
+  --accent: #2962ff;
+  --accent-hover: #1e4bd8;
+  --positive: #089981; /* TradingView green */
+  --negative: #f23645; /* TradingView red */
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-dark);
+  color: var(--text-main);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+  overflow: hidden; /* Prevent scrolling for full screen app */
+}
+
+.app-container {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  width: 100vw;
+  box-sizing: border-box;
+}
+
+.app-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 48px; /* TradingView typical header height */
+  background-color: var(--bg-dark);
+  border-bottom: 1px solid #2a2e39;
+  padding: 0 16px;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.app-header h1 {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: #fff;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.symbol-selector {
+  font-size: 1rem;
+  font-weight: bold;
+  color: #fff;
+  border-right: 1px solid #2a2e39;
+  padding-right: 12px;
+  cursor: pointer;
+}
+
+.interval-selector {
+  display: flex;
+  gap: 4px;
+}
+
+.toolbar-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-main);
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 500;
+  transition: color 0.2s, background-color 0.2s;
+}
+
+.toolbar-btn:hover {
+  background-color: #2a2e39;
+  color: #fff;
+}
+
+.toolbar-btn.active {
+  color: var(--accent);
+}
+
+.status-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--positive);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  background-color: var(--positive);
+  border-radius: 50%;
+}
+
+.pulse {
+  animation: pulse-animation 2s infinite;
+}
+
+@keyframes pulse-animation {
+  0% { box-shadow: 0 0 0 0 rgba(8, 153, 129, 0.7); }
+  70% { box-shadow: 0 0 0 6px rgba(8, 153, 129, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(8, 153, 129, 0); }
+}
+
+.main-content {
+  display: flex;
+  flex: 1;
+  width: 100%;
+}
+
+.chart-wrapper {
+  flex: 1;
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.chart-legend {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  pointer-events: none; /* Let clicks pass through to chart */
+}
+
+.legend-title {
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+}
+
+.legend-countdown {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+/* AI panel is hidden for now to match TradingView full screen */
+.ai-panel {
+  display: none; 
+}
