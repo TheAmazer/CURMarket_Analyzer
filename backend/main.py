@@ -5,8 +5,10 @@ import yfinance as yf
 import pandas as pd
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from mcp_client import LocalLLMMCPClient
 
 app = FastAPI()
+mcp_client = LocalLLMMCPClient()
 
 app.add_middleware(
     CORSMiddleware,
@@ -73,8 +75,29 @@ async def websocket_endpoint(websocket: WebSocket):
     print("Client connected to market data stream")
     
     active_task = None
+    ws_lock = asyncio.Lock()
+
+    async def safe_send(data: dict):
+        async with ws_lock:
+            await websocket.send_text(json.dumps(data))
+
+    async def run_ai_analysis(symbol: str, interval: str, history_candles: list):
+        drawings = await mcp_client.analyze_market_data(
+            symbol,
+            interval,
+            history_candles,
+            safe_send
+        )
+        if drawings:
+            await safe_send({
+                "type": "drawings",
+                "data": drawings
+            })
+
+    ai_task = None
     
     async def stream_data(symbol: str, interval: str):
+        nonlocal ai_task
         try:
             candles = fetch_historical_data(symbol, interval)
             
@@ -88,41 +111,22 @@ async def websocket_endpoint(websocket: WebSocket):
             
             print(f"Sending {len(history_candles)} historical candles for {symbol} ({interval})...")
             
-            await websocket.send_text(json.dumps({
+            await safe_send({
                 "type": "historical",
                 "data": history_candles
-            }))
+            })
             
-            # Simple AI Analysis: Calculate Support and Resistance
+            # Start LLM analysis as a concurrent background task
             if candles:
-                max_high = max(c["high"] for c in candles)
-                min_low = min(c["low"] for c in candles)
-                
-                await websocket.send_text(json.dumps({
-                    "type": "drawings",
-                    "data": [
-                        {
-                            "type": "horizontal_line",
-                            "price": max_high,
-                            "color": "#f23645", # Red for resistance
-                            "label": "Resistance (AI)"
-                        },
-                        {
-                            "type": "horizontal_line",
-                            "price": min_low,
-                            "color": "#089981", # Green for support
-                            "label": "Support (AI)"
-                        }
-                    ]
-                }))
+                ai_task = asyncio.create_task(run_ai_analysis(symbol, interval, history_candles))
                 
             # Simulate live market from existing data
             for candle in live_candles:
                 await asyncio.sleep(0.5) 
-                await websocket.send_text(json.dumps({
+                await safe_send({
                     "type": "candle",
                     "data": candle
-                }))
+                })
                 
             # Keep generating infinite mock candles to simulate an ongoing live market
             last_candle = live_candles[-1] if live_candles else history_candles[-1]
@@ -164,17 +168,21 @@ async def websocket_endpoint(websocket: WebSocket):
                 
                 time_remaining = (current_candle_start_time + interval_secs) - simulated_clock
                 
-                await websocket.send_text(json.dumps({
+                await safe_send({
                     "type": "candle",
                     "data": mock_candle,
                     "time_remaining": time_remaining
-                }))
+                })
                 
         except asyncio.CancelledError:
             print(f"Stream for {symbol} ({interval}) cancelled.")
+            if ai_task and not ai_task.done():
+                ai_task.cancel()
             raise
         except Exception as e:
             print(f"Stream error: {e}")
+            if ai_task and not ai_task.done():
+                ai_task.cancel()
 
     try:
         while True:
@@ -197,3 +205,5 @@ async def websocket_endpoint(websocket: WebSocket):
         print("Client disconnected")
         if active_task and not active_task.done():
             active_task.cancel()
+        if ai_task and not ai_task.done():
+            ai_task.cancel()

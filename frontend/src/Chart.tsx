@@ -17,12 +17,18 @@ interface DrawingData {
     label: string;
 }
 
+export interface AIThoughtData {
+    type: 'ai_thought';
+    content: string;
+}
+
 interface ChartComponentProps {
     symbol: string;
     interval: string;
+    onAiThought?: (data: string) => void;
 }
 
-const ChartComponent = ({ symbol, interval }: ChartComponentProps) => {
+const ChartComponent = ({ symbol, interval, onAiThought }: ChartComponentProps) => {
     const chartContainerRef = useRef<HTMLDivElement>(null);
     const chartRef = useRef<IChartApi | null>(null);
     const candlestickSeriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
@@ -159,6 +165,10 @@ const ChartComponent = ({ symbol, interval }: ChartComponentProps) => {
                         priceLinesRef.current.push(line);
                     }
                 });
+            } else if (message.type === 'ai_thought') {
+                if (onAiThought) {
+                    onAiThought(message.content);
+                }
             }
         };
 
@@ -174,7 +184,7 @@ const ChartComponent = ({ symbol, interval }: ChartComponentProps) => {
         return () => {
             ws.onmessage = null; 
         };
-    }, [symbol, interval]); // Re-run when symbol or interval changes
+    }, [symbol, interval, onAiThought]); // Re-run when symbol, interval, or callbacks change
 
     return (
         <div style={{ position: 'relative', width: '100%', height: '100%' }}>
