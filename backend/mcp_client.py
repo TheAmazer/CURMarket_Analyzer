@@ -7,9 +7,9 @@ class LocalLLMMCPClient:
         self.model_url = model_url
         self.model_name = model_name
 
-    async def analyze_market_data(self, symbol: str, interval: str, candles: list, websocket_send_callback):
+    async def analyze_market_data(self, symbol: str, interval: str, candles: list, news_data: list, websocket_send_callback):
         """
-        Takes historical price data, passes it to the local LLM, and streams the thought process back.
+        Takes historical price data and news, passes it to the local LLM, and streams the thought process back.
         Returns a JSON structure for Support/Resistance lines once analysis is complete.
         """
         # Take a subset to avoid blowing up context window
@@ -17,9 +17,13 @@ class LocalLLMMCPClient:
 
         prompt = f"""
         You are an expert Forex technical analyst.
-        Analyze the following recent {symbol} ({interval}) price data.
+        Analyze the following recent {symbol} ({interval}) price data. The data includes OHLC values as well as technical indicators (EMA20, RSI14, MACD).
+        Additionally, consider the recent news headlines to inform your fundamental analysis.
 
-        Data (latest 50 candles):
+        Recent News Headlines:
+        {json.dumps(news_data)}
+
+        Data (latest 50 candles with indicators):
         {json.dumps(recent_candles)}
 
         First, write out your thought process (e.g. identify highs, lows, trends).

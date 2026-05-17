@@ -3,6 +3,7 @@ import json
 import random
 import yfinance as yf
 import pandas as pd
+import pandas_ta as ta
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from mcp_client import LocalLLMMCPClient
@@ -45,6 +46,12 @@ def fetch_historical_data(symbol: str, interval: str):
         
     df.reset_index(inplace=True)
     
+    # Calculate indicators using pandas-ta
+    # We use close prices for all of these
+    df.ta.ema(length=20, append=True)
+    df.ta.rsi(length=14, append=True)
+    df.ta.macd(fast=12, slow=26, signal=9, append=True)
+
     date_col = 'Datetime' if 'Datetime' in df.columns else 'Date'
     
     candles = []
@@ -55,15 +62,43 @@ def fetch_historical_data(symbol: str, interval: str):
         if pd.isna(row['Open']) or pd.isna(row['Close']):
             continue
             
-        candles.append({
+        candle = {
             "time": time_sec,
             "open": float(row['Open']),
             "high": float(row['High']),
             "low": float(row['Low']),
             "close": float(row['Close'])
-        })
+        }
+
+        # Safely add indicators if they exist and are not NaN
+        if 'EMA_20' in row and not pd.isna(row['EMA_20']):
+            candle['ema20'] = float(row['EMA_20'])
+        if 'RSI_14' in row and not pd.isna(row['RSI_14']):
+            candle['rsi14'] = float(row['RSI_14'])
+        if 'MACD_12_26_9' in row and not pd.isna(row['MACD_12_26_9']):
+            candle['macd'] = float(row['MACD_12_26_9'])
+        if 'MACDs_12_26_9' in row and not pd.isna(row['MACDs_12_26_9']):
+            candle['macd_signal'] = float(row['MACDs_12_26_9'])
+        if 'MACDh_12_26_9' in row and not pd.isna(row['MACDh_12_26_9']):
+            candle['macd_hist'] = float(row['MACDh_12_26_9'])
+
+        candles.append(candle)
         
     return candles
+
+def _fetch_news_sync(symbol: str):
+    ticker = "GC=F" if symbol == "XAUUSD" else symbol
+    news = yf.Ticker(ticker).news
+    return [{"title": n.get("title", ""), "publisher": n.get("publisher", "")} for n in news[:5]]
+
+async def fetch_news(symbol: str):
+    print(f"Fetching news for {symbol}...")
+    try:
+        # yfinance performs synchronous network requests, so offload to a thread to avoid blocking the event loop
+        return await asyncio.to_thread(_fetch_news_sync, symbol)
+    except Exception as e:
+        print(f"Failed to fetch news: {e}")
+        return []
 
 @app.get("/")
 def read_root():
@@ -81,11 +116,12 @@ async def websocket_endpoint(websocket: WebSocket):
         async with ws_lock:
             await websocket.send_text(json.dumps(data))
 
-    async def run_ai_analysis(symbol: str, interval: str, history_candles: list):
+    async def run_ai_analysis(symbol: str, interval: str, history_candles: list, news_data: list):
         drawings = await mcp_client.analyze_market_data(
             symbol,
             interval,
             history_candles,
+            news_data,
             safe_send
         )
         if drawings:
@@ -99,7 +135,11 @@ async def websocket_endpoint(websocket: WebSocket):
     async def stream_data(symbol: str, interval: str):
         nonlocal ai_task
         try:
-            candles = fetch_historical_data(symbol, interval)
+            # Fetch data and news concurrently
+            fetch_data_task = asyncio.to_thread(fetch_historical_data, symbol, interval)
+            fetch_news_task = fetch_news(symbol)
+
+            candles, news_data = await asyncio.gather(fetch_data_task, fetch_news_task)
             
             if not candles:
                 print("No data fetched.")
@@ -118,7 +158,7 @@ async def websocket_endpoint(websocket: WebSocket):
             
             # Start LLM analysis as a concurrent background task
             if candles:
-                ai_task = asyncio.create_task(run_ai_analysis(symbol, interval, history_candles))
+                ai_task = asyncio.create_task(run_ai_analysis(symbol, interval, history_candles, news_data))
                 
             # Simulate live market from existing data
             for candle in live_candles:

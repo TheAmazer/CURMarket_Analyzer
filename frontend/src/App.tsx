@@ -15,10 +15,16 @@ function App() {
     setAiThoughts(prev => prev + content)
   }
 
-  // Clear AI thoughts when symbol or interval changes
-  useEffect(() => {
+  // Use a state update driven by the symbol/interval change directly during render
+  // This avoids cascading renders caused by useEffect
+  const [prevSymbol, setPrevSymbol] = useState(symbol);
+  const [prevInterval, setPrevInterval] = useState(interval);
+
+  if (symbol !== prevSymbol || interval !== prevInterval) {
+    setPrevSymbol(symbol);
+    setPrevInterval(interval);
     setAiThoughts('');
-  }, [symbol, interval]);
+  }
 
   useEffect(() => {
     if (terminalEndRef.current) {
